@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:html_unescape/html_unescape.dart';
 import 'package:http/http.dart' as http;
 import 'package:polyling_app/models/language.dart';
 import 'package:polyling_app/models/translation_result.dart';
@@ -15,6 +16,7 @@ class GoogleTranslateBackend implements TranslationBackend {
   final String apiKey;
   final List<Language> supportedLanguages;
   final http.Client _client;
+  final HtmlUnescape _unescape = HtmlUnescape();
 
   @override
   Future<Language> detectLanguage(String text) async {
@@ -26,7 +28,9 @@ class GoogleTranslateBackend implements TranslationBackend {
       body: jsonEncode({'q': text}),
     );
     if (response.statusCode != 200) {
-      throw Exception('Detect failed: ${response.statusCode}');
+      throw Exception(
+        'Detect failed: ${response.statusCode} ${response.body}',
+      );
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final detections =
@@ -52,14 +56,19 @@ class GoogleTranslateBackend implements TranslationBackend {
       }),
     );
     if (response.statusCode != 200) {
-      throw Exception('Translate failed: ${response.statusCode}');
+      throw Exception(
+        'Translate failed: ${response.statusCode} ${response.body}',
+      );
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final translations =
         decoded['data']['translations'] as List<dynamic>? ?? const [];
     final translatedText =
         translations.isNotEmpty ? translations.first['translatedText'] as String : '';
-    return TranslationResult(language: targetLanguage, text: translatedText);
+    return TranslationResult(
+      language: targetLanguage,
+      text: _unescape.convert(translatedText),
+    );
   }
 
   Language _languageByCode(String code) {

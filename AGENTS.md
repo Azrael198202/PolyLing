@@ -7,9 +7,11 @@ The app automatically detects the input language, translates to a default target
 - Logged-in / subscribed users can unlock higher limits and future advanced features.
 Translation results are displayed as individual cards, optimized for readability and one-tap copy per language.
 
-## Scope (Phase 1)
+## Scope (Phase 2)
 ### Core Features
-* Text input only.
+* Text input.
+* Voice input (recording + placeholder transcription pipeline).
+* Document import (PDF/DOCX) with basic text extraction.
 * Client-side integration with Google Translation API.
 * Automatic source language detection.
 * Default translation target: English.
@@ -36,9 +38,7 @@ Translation results are displayed as individual cards, optimized for readability
 ## Future/Reserved Interfaces (Do Not Implement Yet)
 * Server-side AI translation backend.
 * Subscription billing (App Store / Play Store / external).
-* Voice input and simultaneous interpretation.
 * Image / handwriting recognition.
-* Document import and batch translation.
 * Translation history sync across devices.
 
 ## Engineering Constraints

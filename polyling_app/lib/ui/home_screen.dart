@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:polyling_app/models/language.dart';
 import 'package:polyling_app/state/app_state.dart';
@@ -12,11 +14,25 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _textController = TextEditingController();
+  final TextEditingController _voiceController = TextEditingController();
+  late final AnimationController _waveController;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat(reverse: true);
+  }
 
   @override
   void dispose() {
+    _voiceController.dispose();
+    _waveController.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -26,40 +42,61 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnimatedBuilder(
       animation: widget.appState,
       builder: (context, _) {
+        widget.appState.ensureLocale(Localizations.localeOf(context));
+        if (widget.appState.inputMode == InputMode.text &&
+            _textController.text != widget.appState.inputText) {
+          _textController.text = widget.appState.inputText;
+          _textController.selection = TextSelection.fromPosition(
+            TextPosition(offset: _textController.text.length),
+          );
+        }
+        if (_voiceController.text != widget.appState.inputText) {
+          _voiceController.text = widget.appState.inputText;
+          _voiceController.selection = TextSelection.fromPosition(
+            TextPosition(offset: _voiceController.text.length),
+          );
+        }
         return Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF0F1E3A), Color(0xFF1A3C88)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(context),
-                    const SizedBox(height: 16),
-                    _buildModeSelector(context),
-                    const SizedBox(height: 16),
-                    if (widget.appState.inputMode == InputMode.text)
-                      _buildTextInput(context)
-                    else if (widget.appState.inputMode == InputMode.voice)
-                      _buildVoicePlaceholder(context)
-                    else
-                      _buildDocumentPlaceholder(context),
-                    const SizedBox(height: 20),
-                    _buildLanguageSelection(context),
-                    const SizedBox(height: 12),
-                    _buildResults(context),
-                  ],
+          backgroundColor: const Color(0xFF0F1E3A),
+          body: Stack(
+            children: [
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF0F1E3A), Color(0xFF1A3C88)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              SafeArea(
+                child: SingleChildScrollView(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeader(context),
+                      const SizedBox(height: 16),
+                      _buildModeSelector(context),
+                      const SizedBox(height: 16),
+                      if (widget.appState.inputMode == InputMode.text)
+                        _buildTextInput(context)
+                      else if (widget.appState.inputMode == InputMode.voice)
+                        _buildVoicePlaceholder(context)
+                      else
+                        _buildDocumentPlaceholder(context),
+                      const SizedBox(height: 20),
+                      _buildLanguageSelection(context),
+                      const SizedBox(height: 12),
+                      _buildResults(context),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -92,15 +129,28 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildModeSelector(BuildContext context) {
     return SegmentedButton<InputMode>(
       segments: const [
-        ButtonSegment(value: InputMode.text, label: Text('Text')),
-        ButtonSegment(value: InputMode.voice, label: Text('Voice')),
-        ButtonSegment(value: InputMode.document, label: Text('Document')),
+        ButtonSegment(
+          value: InputMode.text,
+          label: FittedBox(child: Text('Text')),
+        ),
+        ButtonSegment(
+          value: InputMode.voice,
+          label: FittedBox(child: Text('Voice')),
+        ),
+        ButtonSegment(
+          value: InputMode.document,
+          label: FittedBox(child: Text('Document')),
+        ),
       ],
       selected: {widget.appState.inputMode},
       onSelectionChanged: (value) {
         widget.appState.setInputMode(value.first);
       },
       style: ButtonStyle(
+        padding: WidgetStateProperty.all(
+          const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        ),
+        minimumSize: WidgetStateProperty.all(const Size(0, 40)),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const Color(0xFFFF7A2E);
@@ -146,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
             minLines: 3,
             maxLines: 6,
             textInputAction: TextInputAction.newline,
+            onChanged: widget.appState.setInputText,
             decoration: InputDecoration(
               hintText: 'Type or paste text here...',
               filled: true,
@@ -159,12 +210,6 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              IconButton(
-                icon: const Icon(Icons.mic_none_rounded),
-                onPressed: () {
-                  _showComingSoon(context, 'Voice input');
-                },
-              ),
               const Spacer(),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -177,7 +222,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 onPressed: widget.appState.isLoading
                     ? null
-                    : () => widget.appState.translateText(_textController.text),
+                    : () {
+                        widget.appState.setInputText(_textController.text);
+                        if (widget.appState.selectedTargets.isEmpty) {
+                          _showSelectLanguageAlert(context);
+                          return;
+                        }
+                        widget.appState.translateText(_textController.text);
+                      },
                 child: widget.appState.isLoading
                     ? const SizedBox(
                         height: 18,
@@ -229,24 +281,81 @@ class _HomeScreenState extends State<HomeScreen> {
               color: const Color(0xFFEEF2FF),
               borderRadius: BorderRadius.circular(18),
             ),
-            child: const Center(
-              child: Icon(Icons.multitrack_audio_rounded, size: 40),
+            child: Center(
+              child: widget.appState.isListening
+                  ? _buildVoiceWave()
+                  : const Icon(Icons.multitrack_audio_rounded, size: 40),
             ),
           ),
           const SizedBox(height: 12),
           Text(
-            'Tap to start recording. Real-time interpretation coming soon.',
-            style: theme.textTheme.bodyMedium,
+            widget.appState.isListening
+                ? 'Listening...'
+                : 'Tap to start recording. Speech-to-text enabled.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            readOnly: true,
+            maxLines: 4,
+            decoration: InputDecoration(
+              hintText: 'Your voice transcription will appear here.',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            controller: _voiceController,
           ),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
-            child: ElevatedButton.icon(
-              onPressed: () => _showComingSoon(context, 'Voice translate'),
-              icon: const Icon(Icons.mic_rounded),
-              label: const Text('Start'),
+            child: GestureDetector(
+              onLongPressStart: (_) async {
+                final available = await widget.appState.checkSpeechAvailable();
+                if (!available && context.mounted) {
+                  _showMicUnavailable(context);
+                  return;
+                }
+                await widget.appState.startListening();
+              },
+              onLongPressEnd: (_) async {
+                await widget.appState.stopListening();
+              },
+              child: ElevatedButton.icon(
+                onPressed: () {},
+                icon: Icon(
+                  widget.appState.isListening
+                      ? Icons.stop_circle
+                      : Icons.mic_rounded,
+                ),
+                label: Text(widget.appState.isListening ? 'Listening' : 'Hold to talk'),
+              ),
             ),
           ),
+          if (widget.appState.inputText.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton(
+                onPressed: widget.appState.isLoading
+                    ? null
+                    : () {
+                        if (widget.appState.selectedTargets.isEmpty) {
+                          _showSelectLanguageAlert(context);
+                          return;
+                        }
+                        widget.appState
+                            .translateText(widget.appState.inputText);
+                      },
+                child: const Text('Translate'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -277,14 +386,46 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Import PDF or Word files for batch translation.',
+            'Import PDF/DOCX/TXT for batch translation.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => _showComingSoon(context, 'Document import'),
+            onPressed: widget.appState.pickDocument,
             icon: const Icon(Icons.upload_file_rounded),
             label: const Text('Import document'),
+          ),
+          if (widget.appState.documentName != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Selected: ${widget.appState.documentName}',
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+          if (widget.appState.inputText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              widget.appState.inputText,
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton(
+              onPressed: widget.appState.isLoading
+                  ? null
+                  : () {
+                      if (widget.appState.selectedTargets.isEmpty) {
+                        _showSelectLanguageAlert(context);
+                        return;
+                      }
+                      widget.appState
+                          .translateText(widget.appState.inputText);
+                    },
+              child: const Text('Translate'),
+            ),
           ),
         ],
       ),
@@ -293,6 +434,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildLanguageSelection(BuildContext context) {
     final theme = Theme.of(context);
+    final visibleTargets = widget.appState.selectedTargets
+        .where((language) => language != widget.appState.defaultTarget)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -305,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            ...widget.appState.selectedTargets.map(
+            ...visibleTargets.map(
               (language) => InputChip(
                 label: Text(language.name),
                 onDeleted: language == widget.appState.defaultTarget
@@ -334,6 +478,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
+    if (widget.appState.errorMessage != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.redAccent.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.redAccent.withOpacity(0.4)),
+        ),
+        child: Text(
+          'Translation failed. ${widget.appState.errorMessage}',
+          style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
+        ),
+      );
+    }
     if (widget.appState.results.isEmpty) {
       return Text(
         'No translations yet. Enter text and tap translate.',
@@ -344,15 +503,18 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final columns = width > 900 ? 3 : width > 600 ? 2 : 1;
-        return GridView.count(
-          shrinkWrap: true,
-          crossAxisCount: columns,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          physics: const NeverScrollableScrollPhysics(),
+        final spacing = 12.0;
+        final totalSpacing = spacing * (columns - 1);
+        final cardWidth = (width - totalSpacing) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
           children: [
             for (final result in widget.appState.results)
-              TranslationCard(result: result),
+              SizedBox(
+                width: cardWidth,
+                child: TranslationCard(result: result),
+              ),
           ],
         );
       },
@@ -425,6 +587,71 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showSelectLanguageAlert(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Select a language'),
+        content: const Text('Please choose at least one target language.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMicUnavailable(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Microphone unavailable'),
+        content: const Text(
+          'Please enable microphone access for the emulator and your system.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVoiceWave() {
+    return AnimatedBuilder(
+      animation: _waveController,
+      builder: (context, _) {
+        final t = _waveController.value;
+        final bars = List<double>.generate(7, (index) {
+          final phase = (index / 7) * pi;
+          return 12 + (24 * (0.5 + 0.5 * sin(t + phase)));
+        });
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final height in bars)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 6,
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2B5BFF),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
