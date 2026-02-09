@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:polyling_app/ui/legal_screen.dart';
+import 'package:polyling_app/legal/legal_content.dart';
 import 'package:polyling_app/state/app_state_scope.dart';
+import 'package:polyling_app/ui/legal_screen.dart';
 import 'package:polyling_app/ui/widgets/gradient_scaffold.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -50,12 +51,15 @@ class SettingsScreen extends StatelessWidget {
                         'Security Policy',
                       ],
                       onItemTap: (item) {
+                        final locale = Localizations.localeOf(context);
+                        final type = _legalTypeFor(item);
+                        final content = getLegalContent(type, locale);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => LegalScreen(
-                              title: item,
-                              body: _legalBody(item),
+                              title: content.title,
+                              body: content.body,
                             ),
                           ),
                         );
@@ -107,14 +111,14 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  String _legalBody(String title) {
+  LegalType _legalTypeFor(String title) {
     if (title == 'Privacy Policy') {
-      return 'We do not store your translations on our servers in Phase 2.';
+      return LegalType.privacy;
     }
     if (title == 'Security Policy') {
-      return 'We apply best practices for securing client-side data.';
+      return LegalType.security;
     }
-    return 'All content and trademarks are property of their respective owners.';
+    return LegalType.copyright;
   }
 
   Widget _buildDevPayCard(BuildContext context) {

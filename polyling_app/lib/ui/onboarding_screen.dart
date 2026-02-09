@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:polyling_app/legal/legal_content.dart';
 import 'package:polyling_app/ui/legal_screen.dart';
 import 'package:polyling_app/ui/membership_screen.dart';
 import 'package:polyling_app/ui/widgets/gradient_scaffold.dart';
@@ -124,37 +125,28 @@ class OnboardingScreen extends StatelessWidget {
   }
 
   Widget _buildLegalLinks(BuildContext context) {
+    final locale = Localizations.localeOf(context);
     return Wrap(
       spacing: 24,
       runSpacing: 12,
       alignment: WrapAlignment.center,
       children: [
-        _legalLink(
-          context,
-          'Copyright',
-          'All content and trademarks are property of their respective owners.',
-        ),
-        _legalLink(
-          context,
-          'Privacy Policy',
-          'We do not store your translations on our servers in Phase 2.',
-        ),
-        _legalLink(
-          context,
-          'Security Policy',
-          'We apply best practices for securing client-side data.',
-        ),
+        _legalLink(context, LegalType.copyright, locale),
+        _legalLink(context, LegalType.privacy, locale),
+        _legalLink(context, LegalType.security, locale),
       ],
     );
   }
 
-  Widget _legalLink(BuildContext context, String title, String body) {
+  Widget _legalLink(BuildContext context, LegalType type, Locale locale) {
+    final content = getLegalContent(type, locale);
     return TextButton(
       onPressed: () {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => LegalScreen(title: title, body: body),
+            builder: (_) =>
+                LegalScreen(title: content.title, body: content.body),
           ),
         );
       },
@@ -162,7 +154,7 @@ class OnboardingScreen extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       ),
       child: Text(
-        title,
+        content.title,
         style: const TextStyle(color: Colors.white),
       ),
     );

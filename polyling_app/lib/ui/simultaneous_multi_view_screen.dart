@@ -131,11 +131,16 @@ class _SimultaneousMultiViewScreenState
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: () async {
+          if (appState.isListening) {
+            await appState.stopListening();
+            return;
+          }
           await _startListening(context, appState);
         },
-        icon: const Icon(Icons.mic_rounded),
-        label:
-            Text(appState.isListening ? 'Listening...' : 'Tap to listen'),
+        icon: Icon(
+          appState.isListening ? Icons.stop_rounded : Icons.mic_rounded,
+        ),
+        label: Text(appState.isListening ? 'Stop' : 'Tap to listen'),
       ),
     );
   }
