@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:polyling_app/models/language.dart';
@@ -9,6 +11,7 @@ import 'package:polyling_app/services/mock_translate_backend.dart';
 import 'package:polyling_app/services/translation_backend.dart';
 import 'package:polyling_app/state/feature_flags.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum InputMode { text, voice, document }
 
@@ -48,6 +51,8 @@ class AppState extends ChangeNotifier {
   String? documentName;
   bool _localeInitialized = false;
   bool speechAvailable = false;
+  bool isProUser = false;
+  static const String _proUserKey = 'is_pro_user';
 
   bool get isPaidUser => FeatureFlags.enablePaidTier;
 
@@ -156,6 +161,83 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> startListeningForSegment({
+    required void Function(String text) onFinal,
+    void Function(String text)? onPartial,
+  }) async {
+    errorMessage = null;
+    debugPrint('[Speech] startListeningForSegment');
+    if (isListening) {
+      debugPrint('[Speech] already listening, ignore start');
+      return;
+    }
+    if (!speechAvailable) {
+      debugPrint('[Speech] initialize...');
+      speechAvailable = await _speech.initialize();
+      debugPrint('[Speech] initialized=$speechAvailable');
+    }
+    final dynamic permissionDynamic = _speech.hasPermission;
+    final bool permission = permissionDynamic is Future<bool>
+        ? await permissionDynamic
+        : permissionDynamic == true;
+    debugPrint(
+      '[Speech] available=${_speech.isAvailable} permission=$permission',
+    );
+    if (!speechAvailable) {
+      errorMessage = 'Speech recognition unavailable.';
+      debugPrint('[Speech] unavailable');
+      notifyListeners();
+      return;
+    }
+    isListening = true;
+    notifyListeners();
+    await _speech.cancel();
+    var gotResult = false;
+    Timer? watchdog;
+    try {
+      debugPrint('[Speech] listen start');
+      await _speech.listen(
+      onResult: (result) async {
+        gotResult = true;
+        if (result.finalResult) {
+          final text = result.recognizedWords.trim();
+          debugPrint('[Speech] final="$text"');
+          if (text.isNotEmpty) {
+            onFinal(text);
+          } else {
+            errorMessage = 'No speech detected. Please try again.';
+            notifyListeners();
+          }
+          await stopListening();
+        } else {
+          debugPrint('[Speech] partial="${result.recognizedWords}"');
+          onPartial?.call(result.recognizedWords);
+        }
+      },
+      listenFor: const Duration(seconds: 30),
+      pauseFor: const Duration(seconds: 8),
+      partialResults: true,
+      listenMode: stt.ListenMode.confirmation,
+      );
+      debugPrint('[Speech] listen invoked');
+      watchdog = Timer(const Duration(seconds: 20), () async {
+        if (!gotResult && isListening) {
+          errorMessage = 'No speech detected. Please try again.';
+          debugPrint('[Speech] watchdog timeout');
+          await stopListening();
+          notifyListeners();
+        }
+      });
+    } catch (error) {
+      errorMessage = error.toString();
+      isListening = false;
+      debugPrint('[Speech] listen error=$error');
+      notifyListeners();
+    } finally {
+      watchdog?.cancel();
+    }
+  }
+
   Future<void> pickDocument() async {
     errorMessage = null;
     final result = await FilePicker.platform.pickFiles(
@@ -237,5 +319,54 @@ class AppState extends ChangeNotifier {
       );
     }
     return MockTranslateBackend(supportedLanguages: supportedLanguages);
+  }
+
+  Future<String> translateForTarget(
+    String text,
+    Language target, {
+    Language? sourceHint,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+    debugPrint(
+      '[Translate] request chars=${trimmed.length} '
+      'target=${target.code} backend=${_backend.runtimeType}',
+    );
+    final detected = sourceHint ?? await _backend.detectLanguage(trimmed);
+    if (detected != null && detected.code == target.code) {
+      return trimmed;
+    }
+    final result = await _backend.translate(
+      text: trimmed,
+      targetLanguage: target,
+      sourceLanguage: detected,
+    );
+    return result.text;
+  }
+
+  void setProUser(bool value) {
+    if (isProUser == value) {
+      return;
+    }
+    isProUser = value;
+    notifyListeners();
+    _persistProUser(value);
+  }
+
+  Future<void> loadProStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getBool(_proUserKey) ?? false;
+    if (isProUser == value) {
+      return;
+    }
+    isProUser = value;
+    notifyListeners();
+  }
+
+  Future<void> _persistProUser(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_proUserKey, value);
   }
 }

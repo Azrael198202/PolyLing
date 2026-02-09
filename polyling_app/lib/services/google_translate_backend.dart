@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:html_unescape/html_unescape.dart';
 import 'package:http/http.dart' as http;
 import 'package:polyling_app/models/language.dart';
@@ -20,6 +21,9 @@ class GoogleTranslateBackend implements TranslationBackend {
 
   @override
   Future<Language> detectLanguage(String text) async {
+    debugPrint(
+      '[GoogleTranslate] detectLanguage chars=${text.length}',
+    );
     final response = await _client.post(
       Uri.parse(
         'https://translation.googleapis.com/language/translate/v2/detect?key=$apiKey',
@@ -46,6 +50,11 @@ class GoogleTranslateBackend implements TranslationBackend {
     required Language targetLanguage,
     Language? sourceLanguage,
   }) async {
+    debugPrint(
+      '[GoogleTranslate] translate chars=${text.length} '
+      'target=${targetLanguage.code} '
+      'source=${sourceLanguage?.code ?? "auto"}',
+    );
     final response = await _client.post(
       Uri.parse('https://translation.googleapis.com/language/translate/v2?key=$apiKey'),
       headers: {'Content-Type': 'application/json; charset=utf-8'},
